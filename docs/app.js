@@ -263,7 +263,9 @@ async function automatic(manifestPath) {
   return install(archive,id,'automatic',catalog.name,keys);
 }
 async function boot() {
-  if ('serviceWorker' in navigator) {
+  // Safari's instructions page can close as soon as the user adds the icon.
+  // Install the worker in the actual home-screen storage context instead.
+  if ('serviceWorker' in navigator && !(appleMobile && installing)) {
     offlineReady = navigator.serviceWorker.register('sw.js', {updateViaCache:'none'})
       .then(() => navigator.serviceWorker.ready).catch(() => null);
   }
