@@ -53,11 +53,9 @@
   }
 
   /* ---------- touch ---------- */
-  var coarse = gameDisplay.touch;
-  var touchOn = params.get('touch') === '1' || (coarse && params.get('touch') !== '0');
   var LONG_MS = 450, MOVE_THRESHOLD = 12, TAP_MS = 260;
 
-  if (touchOn) {
+  if (touchControls) {
     document.documentElement.classList.add('touch-mode');
     var pts = {};       // pointerId -> {x0,y0,x,y,t0,moved,longFired}
     var ids = [];

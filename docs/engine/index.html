@@ -101,7 +101,53 @@
     LoadingScreen.set(s === 'runtime-initialized' ? 'Подготовка игрового мира…' : s);
   }
   let readyFrame = false;
+  const mission = window.__missionState = { state: 'idle', percent: 0, launches: 0 };
+  const loading = document.getElementById('loading');
+  let stallTimer;
+  function dismissStall() {
+    clearTimeout(stallTimer);
+    if (mission.state !== 'stalled') return;
+    loading.onclick = null;
+    loading.querySelector('.loading-meter').hidden = false;
+    LoadingScreen.hide();
+  }
+  function missionIssue(message, stalled = false) {
+    if (mission.state === 'error') return;
+    clearTimeout(stallTimer);
+    mission.state = stalled ? 'stalled' : 'error';
+    setStatus(message + ' · ' + mission.percent + '%. Коснитесь экрана для возврата в меню.');
+    loading.querySelector('.loading-meter').hidden = true;
+    loading.onclick = () => {
+      const menu = new URL(location.href);
+      menu.searchParams.delete('map');
+      location.replace(menu);
+    };
+  }
+  function missionProgress(value) {
+    if (mission.state === 'error') return;
+    dismissStall();
+    mission.state = 'loading';
+    mission.percent = Math.floor(value * 100 + 0.001);
+    const lastProgress = gameDisplay.clock();
+    // Count foreground time only. If the engine catches up, immediately
+    // resume the native loading screen without restarting the mission.
+    function check() {
+      const remaining = 45000 - (gameDisplay.clock() - lastProgress);
+      if (remaining > 0 || document.hidden) stallTimer = setTimeout(check, Math.max(1000, remaining));
+      else missionIssue('Долгая загрузка карты', true);
+    }
+    stallTimer = setTimeout(check, 45000);
+  }
   function firstGameFrame(text) {
+    if (text.startsWith('Server initialization (loopback/local map)')) {
+      mission.launches++;
+      missionProgress(0);
+    } else if (text.startsWith('WC3: first world snapshot') && mission.state !== 'error') {
+      dismissStall();
+      mission.state = 'active';
+    } else if (/^SV_Map: (loading presentation failed|map load failed)/.test(text)) {
+      missionIssue('Не удалось открыть карту');
+    }
     if (text.includes('CL_SendBegin:') && Module.releaseStartup) {
       requestAnimationFrame(Module.releaseStartup);
       delete Module.releaseStartup;
@@ -109,11 +155,23 @@
     const ready = mapArgs.length ? text.includes('CL_SendBegin:') : text.includes('UI_SetScreen:') || text.includes('OpenWarcraft3 initialized.');
     if (ready && !readyFrame) {
       readyFrame = true;
-      requestAnimationFrame(() => requestAnimationFrame(() => LoadingScreen.hide()));
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!loading.onclick) LoadingScreen.hide();
+      }));
     }
     if (text.startsWith("Can't find map ")) setStatus('В выбранном пакете отсутствует эта карта.');
   }
-  window.addEventListener('error', function (e) { window.__errors.push(String(e.message)); });
+  window.addEventListener('error', function (e) {
+    window.__errors.push(String(e.message));
+    if (mission.state === 'loading' || mission.state === 'stalled') {
+      const reason = /memory|allocation/i.test(e.message) ? 'Ошибка памяти' :
+        /zip|blob|networkerror/i.test(e.message) ? 'Ошибка чтения ZIP' : 'Ошибка движка';
+      missionIssue(reason);
+    }
+  });
+  document.getElementById('canvas').addEventListener('webglcontextlost', () => {
+    missionIssue('Потеряна связь с графическим процессором');
+  });
   const query = new URLSearchParams(location.search);
   const packId = query.get('pack');
   const assetRoot = packId ? '../private-pack/' + encodeURIComponent(packId) + '/' : '';
@@ -124,6 +182,9 @@
   }).catch(()=>{});
   else LoadingScreen.art(name=>'../presentation/'+name);
   const touchDevice = gameDisplay.touch;
+  // wc3-input converts a gesture to a single mouse action. Do not let SDL
+  // also click on finger-down and enqueue the selected chapter a second time.
+  const touchControls = query.get('touch') === '1' || (touchDevice && query.get('touch') !== '0');
   const directMap = query.get('map') || '';
   const validMapPath = /^(?:maps|campaign)\/(?:[\p{L}\p{N}_()' -]+\/)*[\p{L}\p{N}_()' -]+\.w3[mx]$/iu;
   const bonusMapPath = /^demo0[345]\.w3m$/i;
@@ -132,6 +193,7 @@
     canvas: document.getElementById('canvas'),
     wc3Display: gameDisplay,
     ENV: Object.assign({},
+      touchControls ? { SDL_TOUCH_MOUSE_EVENTS: '0' } : {},
       (new URLSearchParams(location.search)).get('fow') === 'off' ? { W3_FOWOFF: '1' } : {},
       (new URLSearchParams(location.search)).get('audio') === 'dummy' ? { SDL_AUDIODRIVER: 'dummy' } : {}),
     arguments: ['-data', '/data', '+com_maxfps', touchDevice ? '30' : '60',
@@ -141,7 +203,11 @@
     WC3_DATA_BASE: dataRoot,   // served map-mirror root, relative to this page
     onRuntimeInitialized: function () { setStatus('runtime-initialized'); seedMapCatalog(); },
     locateFile: function (f) { return f + '?v=' + window.__BUILD; },
-    onAbort: function (why) { window.__errors.push('ABORT: ' + why); setStatus('Движок прервал запуск. Вернитесь назад и проверьте игровой пакет.'); },
+    wc3Progress: missionProgress,
+    onAbort: function (why) {
+      window.__errors.push('ABORT: ' + why);
+      missionIssue(/oom|memory|allocation/i.test(why) ? 'Ошибка памяти' : 'Движок остановлен');
+    },
     wc3PlayMovie: function (path) { if (window.__moviePlay) window.__moviePlay(String(path)); },
   };
   window.Module = Module;
