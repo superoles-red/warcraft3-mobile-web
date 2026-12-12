@@ -27,6 +27,8 @@
   /* 1.31 has authored widescreen side panels. Below 4:3 the engine squashes its fixed FDF console. */
   #canvas { display: block; width: var(--game-width) !important; height: var(--game-height) !important;
             outline: none; touch-action: none; }
+  html.phone-match #canvas { position:fixed; inset:0; width:100vw !important;
+    height:100vh !important; height:100dvh !important; }
   #status { position: fixed; left: 10px; top: 8px; color: #bbb; font: 12px/1.5 monospace;
             text-shadow: 0 0 4px #000; pointer-events: none; }
   #input-status { position: fixed; left: 10px; bottom: 8px; right: 10px; color: #888;
@@ -181,10 +183,9 @@
     if (art?.['icon-192.png']) activateInstalledManifest(art);
   }).catch(()=>{});
   else LoadingScreen.art(name=>'../presentation/'+name);
-  const touchDevice = gameDisplay.touch;
   // wc3-input converts a gesture to a single mouse action. Do not let SDL
   // also click on finger-down and enqueue the selected chapter a second time.
-  const touchControls = query.get('touch') === '1' || (touchDevice && query.get('touch') !== '0');
+  const touchControls = gameDisplay.touch;
   const directMap = query.get('map') || '';
   const validMapPath = /^(?:maps|campaign)\/(?:[\p{L}\p{N}_()' -]+\/)*[\p{L}\p{N}_()' -]+\.w3[mx]$/iu;
   const bonusMapPath = /^demo0[345]\.w3m$/i;
@@ -196,7 +197,7 @@
       touchControls ? { SDL_TOUCH_MOUSE_EVENTS: '0' } : {},
       (new URLSearchParams(location.search)).get('fow') === 'off' ? { W3_FOWOFF: '1' } : {},
       (new URLSearchParams(location.search)).get('audio') === 'dummy' ? { SDL_AUDIODRIVER: 'dummy' } : {}),
-    arguments: ['-data', '/data', '+com_maxfps', touchDevice ? '30' : '60',
+    arguments: ['-data', '/data', '+com_maxfps', '60',
       '+scr_showfps', '0', '+vid_fullscreen', '0', '+cl_camera_edge_scroll', '0', '+fs_expansion', query.get('edition') === 'tft' ? '1' : '0'].concat(mapArgs),
     print: function (t) { if (window.__logs.length < 2000) window.__logs.push(String(t)); },
     printErr: function (t) { firstGameFrame(String(t)); if (window.__errors.length < 4000) window.__errors.push(String(t)); },

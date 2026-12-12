@@ -26,7 +26,7 @@ var ENVIRONMENT_IS_NODE = false;
 
 // --pre-jses are emitted after the Module integration code, so that they can
 // refer to Module (if they choose; they can also define Module)
-// include: /var/folders/l_/wp_w7jm541s7j3mzjl07ztyc0000gn/T/tmpj_owfzrb.js
+// include: /var/folders/l_/wp_w7jm541s7j3mzjl07ztyc0000gn/T/tmp3sd6jcoq.js
 if (!Module["expectedDataFileDownloads"]) Module["expectedDataFileDownloads"] = 0;
 
 Module["expectedDataFileDownloads"]++;
@@ -155,7 +155,7 @@ Module["expectedDataFileDownloads"]++;
   });
 }))();
 
-// end include: /var/folders/l_/wp_w7jm541s7j3mzjl07ztyc0000gn/T/tmpj_owfzrb.js
+// end include: /var/folders/l_/wp_w7jm541s7j3mzjl07ztyc0000gn/T/tmp3sd6jcoq.js
 var programArgs = [];
 
 var thisProgram = "./this.program";
@@ -6601,8 +6601,9 @@ var _emscripten_exit_pointerlock = () => {
 };
 
 var _emscripten_get_device_pixel_ratio = () => {
-  const maxWidth = Module.wc3Display.touch ? 1152 : 1440;
-  return Math.min(globalThis.devicePixelRatio || 1, 1.25, maxWidth / Math.max(innerWidth, innerHeight));
+  const display = Module.wc3Display;
+  const maxWidth = display.simple ? 900 : display.touch ? 1152 : 1440;
+  return Math.min(globalThis.devicePixelRatio || 1, display.simple ? 1 : 1.25, maxWidth / Math.max(innerWidth, innerHeight));
 };
 
 function _emscripten_get_element_css_size(target, width, height) {
@@ -10690,10 +10691,23 @@ Module["FS_createLazyFile"] = FS_createLazyFile;
 // End JS library exports
 // end include: postlibrary.js
 var ASM_CONSTS = {
-  671208: $0 => {
+  671096: () => Module["wc3Display"].touch ? 1 : 0,
+  671143: () => Module["wc3Display"].simple ? 1 : 0,
+  671191: ($0, $1, $2) => {
+    const display = Module["wc3Display"];
+    display.setMatch(!!$0, !!$2);
+    if (display.insetsDirty) {
+      HEAPF32.set(display.insets(), Number($1) >> 2);
+    }
+  },
+  671340: $0 => {
     Module["wc3Progress"]?.($0);
   },
-  671241: $0 => {
+  671373: $0 => {
+    Module["wc3Display"].setSimple(!!$0);
+  },
+  671415: () => Module["wc3Display"].simple ? 1 : 0,
+  671463: $0 => {
     var str = UTF8ToString($0) + "\n\n" + "Abort/Retry/Ignore/AlwaysIgnore? [ariA] :";
     var reply = window.prompt(str, "i");
     if (reply === null) {
@@ -10701,7 +10715,7 @@ var ASM_CONSTS = {
     }
     return reply.length === 1 ? reply.charCodeAt(0) : -1;
   },
-  671456: () => {
+  671678: () => {
     if (typeof (AudioContext) !== "undefined") {
       return true;
     } else if (typeof (webkitAudioContext) !== "undefined") {
@@ -10709,7 +10723,7 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  671603: () => {
+  671825: () => {
     if ((typeof (navigator.mediaDevices) !== "undefined") && (typeof (navigator.mediaDevices.getUserMedia) !== "undefined")) {
       return true;
     } else if (typeof (navigator.webkitGetUserMedia) !== "undefined") {
@@ -10717,7 +10731,7 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  671837: $0 => {
+  672059: $0 => {
     if (typeof (Module["SDL2"]) === "undefined") {
       Module["SDL2"] = {};
     }
@@ -10741,11 +10755,11 @@ var ASM_CONSTS = {
     }
     return SDL2.audioContext === undefined ? -1 : 0;
   },
-  672389: () => {
+  672611: () => {
     var SDL2 = Module["SDL2"];
     return SDL2.audioContext.sampleRate;
   },
-  672457: ($0, $1, $2, $3) => {
+  672679: ($0, $1, $2, $3) => {
     var SDL2 = Module["SDL2"];
     var have_microphone = function(stream) {
       if (SDL2.capture.silenceTimer !== undefined) {
@@ -10787,7 +10801,7 @@ var ASM_CONSTS = {
       }, have_microphone, no_microphone);
     }
   },
-  674150: ($0, $1, $2, $3) => {
+  674372: ($0, $1, $2, $3) => {
     var SDL2 = Module["SDL2"];
     SDL2.audio.scriptProcessorNode = SDL2.audioContext["createScriptProcessor"]($1, 0, $0);
     SDL2.audio.scriptProcessorNode["onaudioprocess"] = function(e) {
@@ -10819,7 +10833,7 @@ var ASM_CONSTS = {
       SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1e3);
     }
   },
-  675325: ($0, $1) => {
+  675547: ($0, $1) => {
     var SDL2 = Module["SDL2"];
     var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels;
     for (var c = 0; c < numChannels; ++c) {
@@ -10838,7 +10852,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  675930: ($0, $1) => {
+  676152: ($0, $1) => {
     var SDL2 = Module["SDL2"];
     var buf = $0 / 4;
     var numChannels = SDL2.audio.currentOutputBuffer["numberOfChannels"];
@@ -10852,7 +10866,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  676417: $0 => {
+  676639: $0 => {
     var SDL2 = Module["SDL2"];
     if ($0) {
       if (SDL2.capture.silenceTimer !== undefined) {
@@ -10886,7 +10900,7 @@ var ASM_CONSTS = {
       SDL2.audioContext = undefined;
     }
   },
-  677423: ($0, $1, $2) => {
+  677645: ($0, $1, $2) => {
     var w = $0;
     var h = $1;
     var pixels = $2;
@@ -10957,7 +10971,7 @@ var ASM_CONSTS = {
     }
     SDL2.ctx.putImageData(SDL2.image, 0, 0);
   },
-  678889: ($0, $1, $2, $3, $4) => {
+  679111: ($0, $1, $2, $3, $4) => {
     var w = $0;
     var h = $1;
     var hot_x = $2;
@@ -10994,18 +11008,18 @@ var ASM_CONSTS = {
     stringToUTF8(url, urlBuf, url.length + 1);
     return urlBuf;
   },
-  679877: $0 => {
+  680099: $0 => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = UTF8ToString($0);
     }
   },
-  679960: () => {
+  680182: () => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = "none";
     }
   },
-  680029: () => window.innerWidth,
-  680059: () => window.innerHeight
+  680251: () => window.innerWidth,
+  680281: () => window.innerHeight
 };
 
 function wc3_page_play_movie(path) {
@@ -11128,10 +11142,12 @@ function WC3_CampaignProgressRestoreJS(path) {
 }
 
 // Imports from the Wasm binary.
-var _free, _htons, _WC3_DebugMenuCommand, _ntohs, _WC3_MovieDone, _malloc, _main, _emscripten_builtin_memalign, _setThrew, __emscripten_stack_restore, __emscripten_stack_alloc, _emscripten_stack_get_current, memory, __indirect_function_table, wasmMemory, wasmTable;
+var _free, _WC3_PhoneTarget, _WC3_CancelGesture, _htons, _WC3_DebugMenuCommand, _ntohs, _WC3_MovieDone, _malloc, _main, _emscripten_builtin_memalign, _setThrew, __emscripten_stack_restore, __emscripten_stack_alloc, _emscripten_stack_get_current, memory, __indirect_function_table, wasmMemory, wasmTable;
 
 function assignWasmExports(wasmExports) {
   _free = wasmExports["free"];
+  _WC3_PhoneTarget = Module["_WC3_PhoneTarget"] = wasmExports["WC3_PhoneTarget"];
+  _WC3_CancelGesture = Module["_WC3_CancelGesture"] = wasmExports["WC3_CancelGesture"];
   _htons = wasmExports["htons"];
   _WC3_DebugMenuCommand = Module["_WC3_DebugMenuCommand"] = wasmExports["WC3_DebugMenuCommand"];
   _ntohs = wasmExports["ntohs"];

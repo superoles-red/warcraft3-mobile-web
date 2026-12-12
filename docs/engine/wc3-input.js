@@ -1,12 +1,14 @@
 /* WC3 browser client input layer — touch (mobile) + gamepad (USB/Bluetooth).
  *
  * The engine consumes emscripten-SDL events; this module synthesizes the
- * matching DOM events (mouse/keyboard/wheel) so the engine needs no changes.
+ * matching DOM events (mouse/keyboard/wheel) and uses native hit tests for gameplay.
  *
  * Touch (auto on (pointer:coarse), ?touch=1 forces on, ?touch=0 forces off):
  *   tap               select (left click)
  *   long-press 450ms  command (right click)
- *   drag              pan camera (middle-button drag)
+ *   drag              pan camera or move via minimap
+ *   tap then drag     box select
+ *   double tap        order on ground, skip in-engine cinematic
  *   two-finger tap    command (right click) at midpoint
  *   pinch             zoom (wheel)
  * Controller (Gamepad API — OS-paired USB or Bluetooth pads):
@@ -53,110 +55,137 @@
   }
 
   /* ---------- touch ---------- */
-  var LONG_MS = 450, MOVE_THRESHOLD = 12, TAP_MS = 260;
-
   if (touchControls) {
     document.documentElement.classList.add('touch-mode');
-    var pts = {};       // pointerId -> {x0,y0,x,y,t0,moved,longFired}
-    var ids = [];
-    var panning = false;
-    var pinchDist = 0;
-    var twoFingerTap = false;
-
-    var holdTimer = 0;
-    function cancelHold() {
-      clearTimeout(holdTimer);
-      holdTimer = 0;
+    // WC3_PhoneTarget uses the same rectangles and camera as the engine.
+    const MOVIE = -1, UI = 0, GROUND = 1, MAP = 2;
+    const fingers = new Map();
+    const passive = { passive: false };
+    let lastTap = null, hold, drag = null, pair = null;
+    function target(x, y) {
+      if (!gameDisplay.match || !Module._WC3_PhoneTarget) return UI;
+      const r = canvas.getBoundingClientRect();
+      return Module._WC3_PhoneTarget((x-r.left)/r.width, (y-r.top)/r.height);
     }
-    function beginHold(point) {
-      holdTimer = setTimeout(function () {
-        holdTimer = 0;
-        if (ids.length !== 1 || point.moved) return;
-        point.longFired = true;
-        clickAt(point.x, point.y, 2);
-        if (navigator.vibrate) navigator.vibrate(15);
-      }, LONG_MS);
+    function endDrag(cancelled) {
+      if (!drag) return;
+      if (cancelled) Module._WC3_CancelGesture?.();
+      dispatchMouse('mouseup', drag.x, drag.y, drag.button);
+      drag = null;
     }
-
-    canvas.addEventListener('touchstart', function (e) {
+    function cancel() {
+      clearTimeout(hold);
+      endDrag(true);
+      lastTap = pair = null;
+      fingers.clear();
+    }
+    function update(t) {
+      const p = fingers.get(t.identifier);
+      if (!p) return;
+      p.x = t.clientX;
+      p.y = t.clientY;
+      if (Math.hypot(p.x-p.x0, p.y-p.y0) > 9) {
+        p.moved = true;
+        clearTimeout(hold);
+        if (pair) pair.tap = false;
+      }
+      return p;
+    }
+    canvas.addEventListener('touchstart', e => {
       e.preventDefault();
-      for (var i = 0; i < e.changedTouches.length; i++) {
-        var t = e.changedTouches[i];
-        pts[t.identifier] = { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, t0: Date.now(), moved: false, longFired: false };
-        ids.push(t.identifier);
+      clearTimeout(hold);
+      const now = performance.now();
+      for (const t of e.changedTouches) {
+        const x = t.clientX, y = t.clientY;
+        const area = target(x, y);
+        const twice = lastTap && now - lastTap.time < 300 &&
+          Math.hypot(x-lastTap.x, y-lastTap.y) < 30 && lastTap.area === area;
+        fingers.set(t.identifier, {x, y, x0:x, y0:y, time:now, area, twice});
       }
-      cancelHold();
-      if (ids.length === 1) beginHold(pts[ids[0]]);
-      if (ids.length === 2) {
-        twoFingerTap = true;
-        var a = pts[ids[0]], b = pts[ids[1]];
-        pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (panning) { dispatchMouse('mouseup', a.x, a.y, 1); panning = false; }
-      }
-    }, { passive: false });
-
-    canvas.addEventListener('touchmove', function (e) {
-      e.preventDefault();
-      for (var i = 0; i < e.changedTouches.length; i++) {
-        var t = e.changedTouches[i];
-        var p = pts[t.identifier];
-        if (!p) continue;
-        p.x = t.clientX; p.y = t.clientY;
-        if (Math.hypot(p.x - p.x0, p.y - p.y0) > MOVE_THRESHOLD) {
-          p.moved = true;
-          cancelHold();
+      lastTap = null;
+      if (pair) { pair.tap = false; return; }
+      if (fingers.size === 1) {
+        const [p] = fingers.values();
+        if (p.area !== MOVIE && gameDisplay.match) {
+          hold = setTimeout(() => {
+            if (p.moved || !fingers.size || target(p.x,p.y) !== p.area) return;
+            p.held = true;
+            clickAt(p.x, p.y, 2);
+            navigator.vibrate?.(15);
+          }, 450);
         }
-      }
-      if (ids.length === 2) {
-        var a = pts[ids[0]], b = pts[ids[1]];
-        if (a && b) {
-          var d = Math.hypot(a.x - b.x, a.y - b.y);
-          var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-          if (Math.abs(d - pinchDist) > 18) {
-            wheelAt(mid.x, mid.y, d > pinchDist ? -120 : 120);
-            pinchDist = d;
-            twoFingerTap = false;
-          }
-        }
-      } else if (ids.length === 1) {
-        var p0 = pts[ids[0]];
-        if (p0 && p0.moved) {
-          twoFingerTap = false;
-          if (!panning) { dispatchMouse('mousedown', p0.x0, p0.y0, 1); panning = true; }
-          dispatchMouse('mousemove', p0.x, p0.y, 1);
-        }
-      }
-    }, { passive: false });
-
-    function endTouch(e) {
-      e.preventDefault();
-      cancelHold();
-      var finished = [];
-      for (var i = 0; i < e.changedTouches.length; i++) {
-        var t = e.changedTouches[i];
-        var p = pts[t.identifier];
-        if (p) finished.push(p);
-        delete pts[t.identifier];
-        ids = ids.filter(function (id) { return id !== t.identifier; });
-      }
-      if (panning && ids.length === 0) { dispatchMouse('mouseup', finished[0] ? finished[0].x : 0, finished[0] ? finished[0].y : 0, 1); panning = false; }
-      if (e.type === 'touchcancel') { twoFingerTap = false; return; }
-      if (twoFingerTap && ids.length === 0 && finished.length >= 1) {
-        var p2 = finished[0];
-        clickAt(p2.x, p2.y, 2);
-        twoFingerTap = false;
         return;
       }
-      if (ids.length === 0 && finished.length === 1) {
-        var p = finished[0];
-        var dt = Date.now() - p.t0;
-        if (!p.moved && dt < TAP_MS && !p.longFired) clickAt(p.x, p.y, 0);
-      }
-    }
-    canvas.addEventListener('touchend', endTouch, { passive: false });
-    canvas.addEventListener('touchcancel', endTouch, { passive: false });
+      const [a,b] = fingers.values();
+      // Own the whole gesture until both releases, even if the OS delivers
+      // them separately. A pinch must never turn into a tap or a camera pan.
+      pair = { x:(a.x+b.x)/2, y:(a.y+b.y)/2, distance:Math.hypot(a.x-b.x,a.y-b.y),
+        tap:fingers.size === 2 && !a.held && !a.moved && a.area > UI && b.area > UI,
+        time:a.time };
+      endDrag(true);
+    }, passive);
 
-    setStatus('Touch controls on — tap select · hold command · drag pan · 2-finger tap command');
+    canvas.addEventListener('touchmove', e => {
+      e.preventDefault();
+      for (const t of e.changedTouches) update(t);
+      if (pair) {
+        if (fingers.size !== 2 || !gameDisplay.match) return;
+        const [a,b] = fingers.values();
+        const distance = Math.hypot(a.x-b.x, a.y-b.y);
+        if (Math.abs(distance - pair.distance) >= 18) {
+          const x = (a.x+b.x)/2, y = (a.y+b.y)/2;
+          dispatchMouse('mousemove', x, y, 0);
+          wheelAt(x, y, distance > pair.distance ? -120 : 120);
+          pair.distance = distance;
+          pair.tap = false;
+        }
+        return;
+      }
+      const [p] = fingers.values();
+      if (!p || !p.moved || p.held || p.area <= UI) return;
+      if (!drag) {
+        // One finger pans. A tap followed by a drag draws a selection box.
+        const button = p.area === MAP || p.twice ? 0 : 1;
+        drag = {button};
+        dispatchMouse('mousemove', p.x0, p.y0, 0);
+        dispatchMouse('mousedown', p.x0, p.y0, button);
+      }
+      drag.x = p.x;
+      drag.y = p.y;
+      dispatchMouse('mousemove', p.x, p.y, drag.button);
+    }, passive);
+
+    canvas.addEventListener('touchend', e => {
+      e.preventDefault();
+      clearTimeout(hold);
+      let p;
+      for (const t of e.changedTouches) {
+        p = update(t);
+        fingers.delete(t.identifier);
+      }
+      if (fingers.size) return;
+      const now = performance.now();
+      if (pair) {
+        if (pair.tap && now-pair.time < 300) clickAt(pair.x, pair.y, 2);
+        pair = null;
+      } else if (drag) {
+        endDrag(false);
+      } else if (p && !p.held && !p.moved && now-p.time < 450) {
+        if (p.area === MOVIE) {
+          if (p.twice && target(p.x,p.y) === MOVIE) {
+            keyEvent('Escape','Escape',true);
+            keyEvent('Escape','Escape',false);
+          }
+        } else {
+          clickAt(p.x, p.y, p.twice && p.area === GROUND ? 2 : 0);
+        }
+        if (!p.twice && p.area !== UI) lastTap = {...p, time:now};
+      }
+    }, passive);
+    canvas.addEventListener('touchcancel', cancel);
+    for (const name of ['resize','orientationchange','blur','pagehide']) window.addEventListener(name, cancel);
+    document.addEventListener('visibilitychange', cancel);
+    setStatus('Touch controls on — tap select · hold command · drag pan · pinch zoom');
   }
 
   /* ---------- gamepad (USB + Bluetooth via Gamepad API) ---------- */
