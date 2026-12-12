@@ -28,7 +28,7 @@ const gameDisplay = (() => {
     if (match === value) return;
     match = value;
     insetsDirty = true;
-    document.documentElement.classList.toggle('phone-match', touch && value);
+    document.documentElement.classList.toggle('desktop-match', !touch && value);
     pace();
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   }

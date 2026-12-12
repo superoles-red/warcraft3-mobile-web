@@ -29,13 +29,14 @@
   /* 1.31 has authored widescreen side panels. Below 4:3 the engine squashes its fixed FDF console. */
   #canvas { display: block; width: var(--game-width) !important; height: var(--game-height) !important;
             outline: none; touch-action: none; }
-  html.phone-match #canvas { position:fixed; inset:0; width:100vw !important;
+  html:not(.desktop-match) #canvas { position:fixed; inset:0; width:100vw !important;
     height:100vh !important; height:100dvh !important; }
   #status { position: fixed; left: 10px; top: 8px; color: #bbb; font: 12px/1.5 monospace;
             text-shadow: 0 0 4px #000; pointer-events: none; }
   #input-status { position: fixed; left: 10px; bottom: 8px; right: 10px; color: #888;
                   font: 11px/1.4 monospace; text-shadow: 0 0 4px #000; pointer-events: none; }
   .touch-mode { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .touch-mode #canvas { cursor:none !important; }
   #movie { display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 20;
            background: #000; object-fit: contain; }
 </style>

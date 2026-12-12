@@ -142,6 +142,19 @@
         return;
       }
       const [p] = fingers.values();
+      // SDL dispatches wheel events to the control under its last mouse
+      // position. Keep that position in the list even if the finger leaves it.
+      if (p?.moved && !gameDisplay.match && p.area === UI) {
+        const step = Math.max(18, Math.min(32, innerHeight / 30));
+        const distance = (p.scrollY ?? p.y0) - p.y;
+        if (Math.abs(distance) >= step) {
+          dispatchMouse('mousemove', p.x0, p.y0, 0);
+          const count = Math.min(8, Math.floor(Math.abs(distance) / step));
+          for (let i = 0; i < count; i++) wheelAt(p.x0, p.y0, Math.sign(distance) * 120);
+          p.scrollY = (p.scrollY ?? p.y0) - count * step * Math.sign(distance);
+        }
+        return;
+      }
       if (!p || !p.moved || p.held || p.area <= UI) return;
       if (!drag) {
         // One finger pans. A tap followed by a drag draws a selection box.
