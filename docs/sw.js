@@ -4,6 +4,28 @@ const cachePrefix='wc3-shell-'+rootURL.pathname+'-';
 const cacheName=cachePrefix+self.WC3_SHELL.revision;
 const staticFiles=new Set(self.WC3_SHELL.files);
 
+// The public shell links to Blizzard's site artwork. Cache on demand so an
+// unavailable icon server cannot block installation or starting the game.
+const iconBase = 'https://blz-contentstack-images.akamaized.net/v3/assets/blt9c12f249ac15c7ec/blt19add38be5d1bda0/696498e4b0cf6f3b5e26d725/orc_icon_active.webp?format=png&width=';
+const appIcons = new Set([180,192,512].map(size => iconBase + size));
+async function appIcon(url) {
+  const cache = await caches.open(cacheName);
+  const saved = await cache.match(url);
+  if (saved) return saved;
+  try {
+    const image = await fetch(url, {credentials:'omit', referrerPolicy:'no-referrer',
+      signal:AbortSignal.timeout(3500)});
+    if (image.ok && image.headers.get('content-type')?.startsWith('image/png')) {
+      await cache.put(url, image.clone()).catch(()=>{});
+      return image;
+    }
+  } catch {}
+  // Existing packages include the original portrait in both Android sizes.
+  const art = await packStore('readonly', store => store.get('presentation')).catch(()=>null);
+  const png = art?.[url.endsWith('=512') ? 'icon-512.png' : 'icon-192.png'];
+  return png ? new Response(png, {headers:{'Content-Type':'image/png'}}) : Response.error();
+}
+
 self.addEventListener('install', event=>event.waitUntil((async()=>{
   const cache=await caches.open(cacheName);
   await cache.addAll([...staticFiles].map(name=>new Request(new URL(name,rootURL),{cache:'reload'})));
@@ -56,6 +78,10 @@ async function serve(request, id, name) {
 }
 self.addEventListener('fetch', event => {
   const u = new URL(event.request.url);
+  if (event.request.method==='GET' && appIcons.has(u.href)) {
+    event.respondWith(appIcon(u.href));
+    return;
+  }
   if (u.origin!==rootURL.origin || !u.pathname.startsWith(rootURL.pathname)) return;
   const rel=u.pathname.slice(rootURL.pathname.length);
   const name=rel==='' ? 'index.html' : rel==='engine/' ? 'engine/index.html' : rel;
@@ -65,11 +91,11 @@ self.addEventListener('fetch', event => {
       const cache = await caches.open(cacheName);
       const template = await cache.match(manifestURL) || await fetch(manifestURL);
       const definition = await template.json();
-      const art = await packStore('readonly', store => store.get('presentation'));
-      for (const icon of definition.icons) {
-        const blob = art?.[icon.src.split('/').pop()];
-        if (blob) icon.src = await manifestIconURL(blob);
-      }
+      await Promise.all(definition.icons.map(async icon => {
+        if (!appIcons.has(icon.src)) return;
+        const image = await appIcon(icon.src);
+        if (image.ok) icon.src = await manifestIconURL(await image.blob());
+      }));
       return new Response(JSON.stringify(definition), {headers: {
         'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-store'
       }});

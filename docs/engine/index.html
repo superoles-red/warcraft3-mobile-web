@@ -5,6 +5,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Warcraft III">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" sizes="180x180" href="https://blz-contentstack-images.akamaized.net/v3/assets/blt9c12f249ac15c7ec/blt19add38be5d1bda0/696498e4b0cf6f3b5e26d725/orc_icon_active.webp?format=png&amp;width=180" referrerpolicy="no-referrer">
+<link rel="icon" type="image/png" sizes="192x192" href="https://blz-contentstack-images.akamaized.net/v3/assets/blt9c12f249ac15c7ec/blt19add38be5d1bda0/696498e4b0cf6f3b5e26d725/orc_icon_active.webp?format=png&amp;width=192" referrerpolicy="no-referrer">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="stylesheet" href="../loading.css">
 <title>Warcraft III</title>
@@ -180,7 +182,7 @@
   const dataRoot = assetRoot + 'gamedata/';
   if (packId) packStore('readonly',store=>store.get('presentation')).then(art=>{
     if (art?.['background.webp']) LoadingScreen.art(name=>art[name] && URL.createObjectURL(art[name]));
-    if (art?.['icon-192.png']) activateInstalledManifest(art);
+    if (art?.['icon-192.png']) activateInstalledManifest();
   }).catch(()=>{});
   else LoadingScreen.art(name=>'../presentation/'+name);
   // wc3-input converts a gesture to a single mouse action. Do not let SDL

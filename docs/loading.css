@@ -21,7 +21,7 @@ html,body { margin:0; background:#080705; color:#f3e8c9 }
   padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));
   font:16px/1.5 system-ui,sans-serif;
 }
-#chooser h1 { margin:0; font-size:1.5em }
+#chooser h1 { margin:0; font-size:1.5em; display:flex; align-items:center; gap:12px }
 #chooser p { margin:.85em 0 }
 #chooser input { max-width:100% }
 #chooser button { font:inherit; min-height:44px }

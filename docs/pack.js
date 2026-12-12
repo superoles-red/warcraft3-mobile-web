@@ -104,17 +104,9 @@ async function installedArchive(row) {
   return zip;
 }
 
-// Chrome checks install icons outside the page's controlled fetch path. The
-// installed manifest carries the original PNG bytes supplied by the player.
-function activateInstalledManifest(icons) {
-  const png = icons?.['icon-192.png'];
-  if (png && !document.querySelector('link[rel="apple-touch-icon"]')) {
-    const apple = document.createElement('link');
-    apple.rel = 'apple-touch-icon';
-    apple.sizes = '192x192';
-    apple.href = URL.createObjectURL(png);
-    document.head.appendChild(apple);
-  }
+// Safari needs a static touch icon before the player picks a ZIP. After
+// installation, Chrome can also use the worker's self-contained manifest.
+function activateInstalledManifest() {
   if (!navigator.serviceWorker) return;
   function activate() {
     if (!navigator.serviceWorker.controller) return;

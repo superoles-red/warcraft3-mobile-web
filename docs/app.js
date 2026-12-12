@@ -88,6 +88,11 @@ function connect(info) {
 function choose(error) {
   LoadingScreen.hide();
   chooser.hidden=false;
+  const icon = document.getElementById('app-icon');
+  if (!icon.src) {
+    icon.onload = () => { icon.hidden = false; };
+    icon.src = document.querySelector('link[rel="icon"]').href;
+  }
   installInstructions(!launch.hidden);
   message.textContent=error || '';
 }
@@ -190,7 +195,7 @@ async function install(file, id, source, name, chunkKeys) {
     throw error;
   }
   await removeLocalZIP(obsoleteFile).catch(() => {});
-  if (art['icon-192.png']) activateInstalledManifest(art);
+  if (art['icon-192.png']) activateInstalledManifest();
   navigator.storage?.persist?.().catch(() => {});
   await waitForShell();
   return info;
@@ -275,7 +280,7 @@ async function boot() {
     read('info').catch(()=>null), read('presentation').catch(()=>null)
   ]);
   applyArt(art);
-  if (art?.['icon-192.png']) activateInstalledManifest(art);
+  if (art?.['icon-192.png']) activateInstalledManifest();
   if(manage) {
     if (query.has('recover')) return choose('Не удалось открыть сохранённую игру. Выберите игровой ZIP ещё раз.');
     if(existing||disk?.ready) connect(existing);
