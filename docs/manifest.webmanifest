@@ -24,5 +24,11 @@
       "type": "image/png"
     }
   ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "./manifest.webmanifest"
+    }
+  ],
   "orientation": "any"
 }

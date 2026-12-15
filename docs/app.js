@@ -45,12 +45,48 @@ window.addEventListener('beforeinstallprompt', event => {
   }
 });
 
-function openFromHome() {
+// On Android the install dialog closes before Chrome has received a WebAPK.
+// Only the app declared by this manifest can confirm the installation.
+async function installedOnAndroid() {
+  if (!android || !navigator.getInstalledRelatedApps) return false;
+  try {
+    const apps = await navigator.getInstalledRelatedApps();
+    const manifest = new URL('manifest.webmanifest', location.href);
+    return apps.some(app => app.platform === 'webapp' && app.url === manifest.href);
+  } catch {
+    return false;
+  }
+}
+
+function showInstalled() {
   installAccepted = true;
   promptEvent = null;
-  installButton.hidden = browserOption.hidden = true;
+  installButton.hidden = true;
   message.textContent = '';
-  hint.textContent = 'Когда значок появится на главном экране, откройте Warcraft III.';
+  hint.textContent = 'Warcraft III установлен. Откройте игру из списка приложений.';
+}
+
+async function checkInstallation() {
+  if (installAccepted) return;
+  installAccepted = true;
+  promptEvent = null;
+  installButton.hidden = true;
+  message.textContent = '';
+  if (!android) {
+    hint.textContent = 'Когда значок появится на главном экране, откройте Warcraft III.';
+    return;
+  }
+  if (navigator.getInstalledRelatedApps) {
+    hint.textContent = 'Проверяем, появился ли Warcraft III в списке приложений…';
+    for (const delay of [1000, 2000, 4000, 8000, 10000, 15000, 20000]) {
+      await new Promise(resolve => setTimeout(resolve, delay));
+      if (await installedOnAndroid()) return showInstalled();
+    }
+  }
+  hint.textContent = 'Проверьте список приложений. Если появился только ярлык с меткой Chrome, смените сеть и повторите установку.';
+  installButton.textContent = 'Повторить установку';
+  installButton.hidden = false;
+  installButton.onclick = () => location.reload();
 }
 
 function showInstaller(existing) {
@@ -65,7 +101,8 @@ function showInstaller(existing) {
   }
   chooser.classList.add('android-setup');
   choose();
-  window.addEventListener('appinstalled', openFromHome);
+  installedOnAndroid().then(found => { if (found) showInstalled(); });
+  window.addEventListener('appinstalled', checkInstallation);
   displayMode.addEventListener('change', event => {
     if (event.matches) location.reload();
   });
@@ -83,7 +120,7 @@ installButton.onclick = async () => {
   try {
     const result = await prompt.prompt();
     const choice = (await prompt.userChoice) ?? result;
-    if (choice?.outcome === 'accepted') openFromHome();
+    if (choice?.outcome === 'accepted') checkInstallation();
     else if (!installAccepted && !promptEvent) message.textContent = fallback;
   } catch {
     if (!installAccepted) message.textContent = fallback;
