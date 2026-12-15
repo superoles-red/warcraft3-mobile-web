@@ -4,16 +4,21 @@ const message = document.querySelector('#message');
 const chooser = document.querySelector('#chooser');
 const retry = document.querySelector('#retry');
 const query = new URLSearchParams(location.search);
-const standalone = navigator.standalone === true ||
-  matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+const displayMode = matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
+const standalone = navigator.standalone === true || displayMode.matches;
+const android = navigator.userAgentData?.platform === 'Android' || /Android/i.test(navigator.userAgent);
 const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const installing = query.has('install') && !standalone;
+const installing = query.has('install') && !standalone && !query.has('files');
+const offerInstall = window.isSecureContext && !standalone && !appleMobile &&
+  (installing || (android && !location.search));
 const manage = query.has('files') || installing;
 const hint = document.getElementById('device-hint');
 const installButton = document.getElementById('install');
 const selectPack = document.getElementById('select-pack');
+const browserOption = document.getElementById('browser-option');
 let promptEvent;
+let installAccepted = false;
 let offlineReady;
 
 // A fast local import can finish before the initial shell cache. In particular,
@@ -30,42 +35,57 @@ async function waitForShell() {
   }
 }
 
-function installInstructions(hasPack) {
-  if (standalone || !window.isSecureContext) return;
-  if (appleMobile) {
-    hint.textContent = 'В Safari нажмите «Поделиться» → «На экран Домой». Включите «Открыть как веб-приложение». Откройте игру со значка и выберите ZIP в «Файлах».';
-  } else if (installing || /Android/.test(navigator.userAgent)) {
-    hint.textContent = !launch.hidden && promptEvent ? 'Игра сохранена на устройстве.' : hasPack
-      ? 'Игра сохранена. В меню Chrome выберите «Установить и создать ярлык» → «Установить».'
-      : 'После выбора ZIP игру можно установить на главный экран через меню Chrome.';
-  }
-  hint.hidden = !hint.textContent;
-}
-
+// Chrome can send this one-shot event while the shell is still starting.
 window.addEventListener('beforeinstallprompt', event => {
-  if (!installing) return;
+  if (!offerInstall || installAccepted) return;
   event.preventDefault();
   promptEvent = event;
-  installButton.hidden = launch.hidden;
-  if (!launch.hidden) installInstructions(true);
+  if (message.textContent && !installButton.hidden) {
+    message.textContent = 'Chrome готов к установке. Нажмите кнопку ещё раз.';
+  }
 });
 
+function openFromHome() {
+  installAccepted = true;
+  promptEvent = null;
+  installButton.hidden = browserOption.hidden = true;
+  message.textContent = '';
+  hint.textContent = 'Когда значок появится на главном экране, откройте Warcraft III и выберите ZIP из «Загрузок».';
+}
+
+function showInstaller() {
+  selectPack.hidden = true;
+  browserOption.hidden = installButton.hidden = false;
+  hint.hidden = false;
+  hint.textContent = 'После установки откройте игру со значка и выберите ZIP из «Загрузок».';
+  chooser.classList.add('android-setup');
+  choose();
+  window.addEventListener('appinstalled', openFromHome);
+  displayMode.addEventListener('change', event => {
+    if (event.matches) location.reload();
+  });
+}
+
 installButton.onclick = async () => {
-  if (!promptEvent) return;
+  const fallback = 'В меню Chrome ⋮ выберите «Установить и создать ярлык» → «Установить». Если игра уже установлена, откройте её со значка.';
+  if (!promptEvent) {
+    message.textContent = fallback;
+    return;
+  }
   const prompt = promptEvent;
   promptEvent = null;
-  installButton.hidden = true;
+  installButton.disabled = true;
   try {
     const result = await prompt.prompt();
-    if (result?.outcome === 'dismissed') installInstructions(true);
+    const choice = (await prompt.userChoice) ?? result;
+    if (choice?.outcome === 'accepted') openFromHome();
+    else if (!installAccepted && !promptEvent) message.textContent = fallback;
   } catch {
-    installInstructions(true);
+    if (!installAccepted) message.textContent = fallback;
+  } finally {
+    installButton.disabled = false;
   }
 };
-window.addEventListener('appinstalled', () => {
-  installButton.hidden = true;
-  hint.textContent = 'Warcraft III установлен. Откройте игру с главного экрана.';
-});
 
 function gameURL(info) {
   const params = new URLSearchParams();
@@ -82,7 +102,6 @@ function connect(info) {
   if (installing && info) {
     selectPack.hidden = true;
     launch.textContent = 'Играть';
-    installButton.hidden = !promptEvent;
   }
 }
 function choose(error) {
@@ -93,7 +112,16 @@ function choose(error) {
     icon.onload = () => { icon.hidden = false; };
     icon.src = document.querySelector('link[rel="icon"]').href;
   }
-  installInstructions(!launch.hidden);
+  if (android && standalone && !manage && launch.hidden && retry.hidden) {
+    chooser.classList.add('android-setup');
+    hint.hidden = false;
+    hint.textContent = 'Выберите архив с игрой в «Загрузках». Распаковывать его не нужно.';
+    selectPack.querySelector('label').textContent = 'Выбрать ZIP';
+  }
+  if (!standalone && appleMobile && window.isSecureContext) {
+    hint.hidden = false;
+    hint.textContent = 'В Safari нажмите «Поделиться» → «На экран Домой». Включите «Открыть как веб-приложение». Откройте игру со значка и выберите ZIP в «Файлах».';
+  }
   message.textContent=error || '';
 }
 const gameStore=(mode,fn)=>packStore(mode,fn);
@@ -274,6 +302,7 @@ async function boot() {
     offlineReady = navigator.serviceWorker.register('sw.js', {updateViaCache:'none'})
       .then(() => navigator.serviceWorker.ready).catch(() => null);
   }
+  if (installing && offerInstall) return showInstaller();
   const [disk,existing,art]=await Promise.all([
     location.hostname.endsWith('.github.io') ? null :
       fetch('local-status.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
@@ -286,11 +315,11 @@ async function boot() {
     if(existing||disk?.ready) connect(existing);
     if (installing && appleMobile && !existing && window.isSecureContext) {
       selectPack.hidden = true;
-      document.getElementById('browser-option').hidden = false;
+      browserOption.hidden = false;
     }
     return choose();
   }
-  if(!existing && !disk?.distribution && !disk?.ready) return choose();
+  if(!existing && !disk?.distribution && !disk?.ready) return offerInstall ? showInstaller() : choose();
   if(existing?.source === 'manual' || (!disk?.distribution && existing)) {
     await waitForShell();
     return connect(existing);

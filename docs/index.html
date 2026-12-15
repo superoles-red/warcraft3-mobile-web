@@ -17,13 +17,13 @@
 <body>
 <main id="chooser" hidden>
   <h1><img id="app-icon" alt="" width="56" height="56" hidden referrerpolicy="no-referrer">Warcraft III</h1>
-  <p id="device-hint" hidden></p>
+  <p id="device-hint" aria-live="polite" hidden></p>
+  <button id="install" type="button" hidden>Установить на главный экран</button>
   <p id="browser-option" hidden><a href="?files">Открыть в браузере</a></p>
   <div id="select-pack">
     <p><label for="file">Выберите игровой ZIP Warcraft III. Браузер сохранит игру на этом устройстве.</label></p>
     <input id="file" type="file" accept=".zip,application/zip,application/x-zip-compressed">
   </div>
-  <button id="install" type="button" hidden>Установить</button>
   <p id="message" role="status"></p>
   <p><a id="launch" href="engine/" hidden>Вернуться в игру</a></p>
   <button id="retry" hidden>Повторить загрузку</button>
