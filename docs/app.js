@@ -50,14 +50,19 @@ function openFromHome() {
   promptEvent = null;
   installButton.hidden = browserOption.hidden = true;
   message.textContent = '';
-  hint.textContent = 'Когда значок появится на главном экране, откройте Warcraft III и выберите ZIP из «Загрузок».';
+  hint.textContent = 'Когда значок появится на главном экране, откройте Warcraft III.';
 }
 
-function showInstaller() {
+function showInstaller(existing) {
   selectPack.hidden = true;
   browserOption.hidden = installButton.hidden = false;
   hint.hidden = false;
-  hint.textContent = 'После установки откройте игру со значка и выберите ZIP из «Загрузок».';
+  if (existing) {
+    hint.textContent = 'Игра уже сохранена. После установки откройте её со значка на главном экране.';
+    browserOption.querySelector('a').href = gameURL(existing);
+  } else {
+    hint.textContent = 'После установки откройте игру со значка и выберите ZIP из «Загрузок».';
+  }
   chooser.classList.add('android-setup');
   choose();
   window.addEventListener('appinstalled', openFromHome);
@@ -302,7 +307,7 @@ async function boot() {
     offlineReady = navigator.serviceWorker.register('sw.js', {updateViaCache:'none'})
       .then(() => navigator.serviceWorker.ready).catch(() => null);
   }
-  if (installing && offerInstall) return showInstaller();
+  if (installing && offerInstall) return showInstaller(await read('info').catch(() => null));
   const [disk,existing,art]=await Promise.all([
     location.hostname.endsWith('.github.io') ? null :
       fetch('local-status.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
